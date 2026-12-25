@@ -1,0 +1,222 @@
+@import "tailwindcss" source(none);
+@source "../src";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Design system — "Birdy Recycle" mobile app.
+ * Bower-inspired: cream background, deep greens, navy text,
+ * yellow recycling-bin accent, rounded soft cards.
+ * All colors are oklch semantic tokens.
+ */
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-leaf: var(--leaf);
+  --color-leaf-light: var(--leaf-light);
+  --color-leaf-deep: var(--leaf-deep);
+  --color-navy: var(--navy);
+  --color-bin-yellow: var(--bin-yellow);
+  --color-bin-yellow-foreground: var(--bin-yellow-foreground);
+  --color-bin-gray: var(--bin-gray);
+  --color-bin-gray-foreground: var(--bin-gray-foreground);
+  --color-bin-brown: var(--bin-brown);
+  --color-bin-brown-foreground: var(--bin-brown-foreground);
+  --color-bin-red: var(--bin-red);
+  --color-bin-red-foreground: var(--bin-red-foreground);
+  --color-sky-tip: var(--sky-tip);
+  --color-sky-tip-foreground: var(--sky-tip-foreground);
+  --color-night: var(--night);
+  --font-sans: var(--font-sans-stack);
+  --font-display: var(--font-display-stack);
+}
+
+:root {
+  --radius: 1rem;
+  --font-sans-stack: "Plus Jakarta Sans", "Noto Sans Thai", ui-sans-serif, system-ui, sans-serif;
+  --font-display-stack: "Fraunces", "Noto Serif Thai", Georgia, serif;
+  --background: oklch(0.985 0.008 100);
+  --foreground: oklch(0.24 0.045 268);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.24 0.045 268);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.24 0.045 268);
+  --primary: oklch(0.55 0.15 152);
+  --primary-foreground: oklch(0.985 0.008 100);
+  --secondary: oklch(0.94 0.02 140);
+  --secondary-foreground: oklch(0.3 0.08 152);
+  --muted: oklch(0.95 0.01 120);
+  --muted-foreground: oklch(0.52 0.03 260);
+  --accent: oklch(0.94 0.02 140);
+  --accent-foreground: oklch(0.3 0.08 152);
+  --destructive: oklch(0.62 0.2 25);
+  --destructive-foreground: oklch(0.985 0.008 100);
+  --border: oklch(0.9 0.012 140);
+  --input: oklch(0.9 0.012 140);
+  --ring: oklch(0.55 0.15 152);
+  --leaf: oklch(0.9 0.08 135);
+  --leaf-light: oklch(0.955 0.045 135);
+  --leaf-deep: oklch(0.38 0.11 150);
+  --navy: oklch(0.24 0.06 268);
+  --night: oklch(0.26 0.07 275);
+  --bin-yellow: oklch(0.92 0.15 100);
+  --bin-yellow-foreground: oklch(0.42 0.11 90);
+  --bin-gray: oklch(0.93 0.004 260);
+  --bin-gray-foreground: oklch(0.35 0.02 260);
+  --bin-brown: oklch(0.82 0.07 60);
+  --bin-brown-foreground: oklch(0.38 0.07 50);
+  --bin-red: oklch(0.78 0.12 25);
+  --bin-red-foreground: oklch(0.42 0.13 25);
+  --sky-tip: oklch(0.94 0.03 240);
+  --sky-tip-foreground: oklch(0.38 0.1 258);
+}
+
+.dark {
+  --background: oklch(0.2 0.04 268);
+  --foreground: oklch(0.97 0.008 100);
+  --card: oklch(0.25 0.05 265);
+  --card-foreground: oklch(0.97 0.008 100);
+  --popover: oklch(0.25 0.05 265);
+  --popover-foreground: oklch(0.97 0.008 100);
+  --primary: oklch(0.72 0.16 150);
+  --primary-foreground: oklch(0.2 0.04 268);
+  --secondary: oklch(0.3 0.05 155);
+  --secondary-foreground: oklch(0.95 0.01 120);
+  --muted: oklch(0.3 0.04 260);
+  --muted-foreground: oklch(0.72 0.02 260);
+  --accent: oklch(0.3 0.05 155);
+  --accent-foreground: oklch(0.95 0.01 120);
+  --destructive: oklch(0.7 0.19 22);
+  --destructive-foreground: oklch(0.97 0.008 100);
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 16%);
+  --ring: oklch(0.72 0.16 150);
+  --leaf: oklch(0.45 0.09 150);
+  --leaf-light: oklch(0.35 0.07 152);
+  --leaf-deep: oklch(0.8 0.12 145);
+  --navy: oklch(0.9 0.02 268);
+  --night: oklch(0.22 0.06 275);
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  html,
+  body {
+    height: 100%;
+  }
+
+  body {
+    background-color: var(--color-leaf);
+    color: var(--color-foreground);
+    font-family: var(--font-sans-stack);
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button {
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  /* Phone-like app frame, centered on wide screens. */
+  .app-frame {
+    position: relative;
+    margin-inline: auto;
+    min-height: 100dvh;
+    max-width: 30rem;
+    background-color: var(--color-background);
+    box-shadow: 0 0 60px oklch(0.3 0.06 150 / 0.25);
+  }
+
+  .heading-display {
+    font-family: var(--font-display-stack);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .th-sub {
+    font-family: var(--font-sans-stack);
+    font-weight: 600;
+    color: var(--color-muted-foreground);
+  }
+
+  .card-soft {
+    border-radius: var(--radius-3xl);
+    background-color: var(--color-card);
+    box-shadow: 0 8px 24px -12px oklch(0.3 0.05 150 / 0.25);
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    border-radius: 999px;
+    padding: 0.25rem 0.7rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.1;
+  }
+
+  .xp-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    border-radius: 999px;
+    background-color: var(--color-primary);
+    color: var(--color-primary-foreground);
+    padding: 0.35rem 0.85rem;
+    font-size: 0.8rem;
+    font-weight: 800;
+  }
+
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    background-color: var(--color-card);
+    color: var(--color-foreground);
+    box-shadow: 0 4px 14px -6px oklch(0.3 0.05 150 / 0.35);
+    transition: transform 0.15s ease;
+  }
+  .icon-btn:active {
+    transform: scale(0.94);
+  }
+
+  .tap-scale {
+    transition: transform 0.15s ease;
+  }
+  .tap-scale:active {
+    transform: scale(0.97);
+  }
+}
