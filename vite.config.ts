@@ -6,7 +6,11 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import tsConfigPaths from "vite-tsconfig-paths";
 
+// Set by .github/workflows/deploy.yml. Lovable and local dev keep the default setup.
+const isGitHubPages = process.env["GITHUB_PAGES"] === "true";
+
 export default defineConfig(({ command }) => ({
+  base: isGitHubPages ? "/Envatse/" : "/",
   plugins: [
     tailwindcss(),
     tsConfigPaths({ projects: ["./tsconfig.json"] }),
@@ -18,9 +22,15 @@ export default defineConfig(({ command }) => ({
       },
       // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
       server: { entry: "server" },
+      // GitHub Pages serves static files only: render every route to HTML at build time.
+      // The SPA shell becomes 404.html so unknown URLs still load the app.
+      ...(isGitHubPages && {
+        prerender: { enabled: true, crawlLinks: false, failOnError: true },
+        spa: { enabled: true, maskPath: "/?shell", prerender: { outputPath: "/404.html" } },
+      }),
     }),
     // Build only. Targets Cloudflare unless a preset is set, e.g. with NITRO_PRESET.
-    command === "build" && nitro({ defaultPreset: "cloudflare-module" }),
+    command === "build" && !isGitHubPages && nitro({ defaultPreset: "cloudflare-module" }),
     viteReact(),
   ],
   css: { transformer: "lightningcss" },
