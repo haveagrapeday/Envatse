@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { onAdoptGuestData, ownerKey, subscribeSession } from "./session";
 
 export const MAX_PHOTOS = 6;
 export const DEFAULT_ECOSYSTEM = "ชายหาด";
@@ -188,27 +189,48 @@ export function toRecord(draft: WasteDraft, photos: Photo[]): WasteRecord {
 }
 
 /**
- * Mock history until there is a backend: kept in memory, so it survives moving
- * between pages but is cleared by a reload.
+ * Mock history until there is a backend: kept in memory per owner, so it survives
+ * moving between pages but is cleared by a reload.
  */
-let history: WasteRecord[] = [];
+const HISTORY_KEY = "waste-history";
+const histories = new Map<string, WasteRecord[]>();
 const emptyHistory: WasteRecord[] = [];
 const listeners = new Set<() => void>();
+
+function emit() {
+  listeners.forEach((listener) => listener());
+}
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
-export function addWasteRecord(record: WasteRecord): void {
-  history = [record, ...history];
-  listeners.forEach((listener) => listener());
+subscribeSession(emit);
+onAdoptGuestData((userId) => {
+  const guest = histories.get(HISTORY_KEY);
+  const account = `${HISTORY_KEY}:${userId}`;
+  if (!guest || histories.has(account)) return;
+  histories.set(account, guest);
+  histories.delete(HISTORY_KEY);
+});
+
+function snapshot(): WasteRecord[] {
+  const key = ownerKey(HISTORY_KEY);
+  return (key !== null && histories.get(key)) || emptyHistory;
+}
+
+/** Key of the current user's history; capture it before any delayed save. */
+export function historyOwner(): string | null {
+  return ownerKey(HISTORY_KEY);
+}
+
+export function addWasteRecord(record: WasteRecord, owner = historyOwner()): void {
+  if (owner === null) return;
+  histories.set(owner, [record, ...(histories.get(owner) ?? [])]);
+  emit();
 }
 
 export function useWasteHistory(): WasteRecord[] {
-  return useSyncExternalStore(
-    subscribe,
-    () => history,
-    () => emptyHistory,
-  );
+  return useSyncExternalStore(subscribe, snapshot, () => emptyHistory);
 }

@@ -3,23 +3,30 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Camera, Info, Leaf, SearchX, ThumbsUp, ThumbsDown, X, Zap } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { binChip, bi, type Product } from "@/lib/i18n";
+import { binChip, translate, useT, type Product, type Text } from "@/lib/i18n";
 import { PRODUCTS, productById, productForBarcode } from "@/lib/products";
-import { getSettings, useSettings } from "@/lib/settings";
+import { useSession } from "@/lib/session";
+import { getSettings, updateSettings, useSettings } from "@/lib/settings";
 import { scanItem, useAppState } from "@/lib/store";
 
 export const Route = createFileRoute("/scan")({
   head: () => ({
     meta: [
-      { title: "EnVaste — Scan & Sort · สแกนขยะ" },
+      { title: translate("EnVaste — Scan & Sort", "EnVaste — สแกนขยะ") },
       {
         name: "description",
-        content: "Scan a package to learn which bin it belongs to. สแกนแพ็กเกจเพื่อดูว่าควรทิ้งถังไหน",
+        content: translate(
+          "Scan a package to learn which bin it belongs to.",
+          "สแกนแพ็กเกจเพื่อดูว่าควรทิ้งถังไหน",
+        ),
       },
-      { property: "og:title", content: "EnVaste — Scan & Sort · สแกนขยะ" },
+      { property: "og:title", content: translate("EnVaste — Scan & Sort", "EnVaste — สแกนขยะ") },
       {
         property: "og:description",
-        content: "Scan a package to learn which bin it belongs to. สแกนแพ็กเกจเพื่อแยกขยะ",
+        content: translate(
+          "Scan a package to learn which bin it belongs to.",
+          "สแกนแพ็กเกจเพื่อดูว่าควรทิ้งถังไหน",
+        ),
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -36,7 +43,7 @@ type Scan =
   | { status: "idle" }
   | { status: "processing"; image: string }
   | { status: "done"; product: Product; image: string | null }
-  | { status: "notFound"; image: string | null; reason: string };
+  | { status: "notFound"; image: string | null; reason: Text };
 
 type BarcodeDetectorLike = {
   detect: (source: HTMLCanvasElement) => Promise<{ rawValue: string }[]>;
@@ -74,12 +81,14 @@ async function readBarcode(canvas: HTMLCanvasElement): Promise<string | null> {
   }
 }
 
-function useCamera(enabled: boolean) {
+function useCamera(enabled: boolean, ready: boolean) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [state, setState] = useState<CameraState>("starting");
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    // Wait until we know whose settings apply.
+    if (!ready) return;
     // Read storage directly: the hook still holds defaults during hydration.
     if (!enabled || !getSettings().cameraAccess) {
       setState("off");
@@ -153,7 +162,7 @@ function useCamera(enabled: boolean) {
       window.removeEventListener("pageshow", handlePageShow);
       stop();
     };
-  }, [enabled, attempt]);
+  }, [enabled, ready, attempt]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   return { videoRef, state, retry };
@@ -168,10 +177,11 @@ function EmptyState({
   action: string;
   onAction: () => void;
 }) {
+  const t = useT();
   return (
     <div className="flex flex-col items-center gap-2 rounded-2xl bg-card px-5 py-6 text-center">
       <SearchX className="h-8 w-8 text-muted-foreground" />
-      <p className="text-base font-extrabold">ไม่พบข้อมูล</p>
+      <p className="text-base font-extrabold">{t("Nothing found", "ไม่พบข้อมูล")}</p>
       <p className="text-xs font-bold text-muted-foreground">{reason}</p>
       <button
         type="button"
@@ -195,11 +205,13 @@ function ResultSheet({
   onRetake: () => void;
   onClose: () => void;
 }) {
+  const t = useT();
+
   function feedback(ok: boolean) {
     toast.success(
       ok
-        ? bi("Thanks! We got it right", "ขอบคุณ! เราทายถูก")
-        : bi("Thanks! We'll improve", "ขอบคุณ! เราจะปรับปรุง"),
+        ? t("Thanks! We got it right", "ขอบคุณ! เราทายถูก")
+        : t("Thanks! We'll improve", "ขอบคุณ! เราจะปรับปรุง"),
     );
   }
 
@@ -207,11 +219,11 @@ function ResultSheet({
     <div
       className="fixed inset-0 z-40 flex items-end"
       role="dialog"
-      aria-label={bi("Scan result", "ผลการสแกน")}
+      aria-label={t("Scan result", "ผลการสแกน")}
     >
       <button
         type="button"
-        aria-label="Close"
+        aria-label={t("Close", "ปิด")}
         onClick={onClose}
         className="absolute inset-0 bg-black/50"
       />
@@ -226,7 +238,7 @@ function ResultSheet({
               type="button"
               onClick={onClose}
               className="icon-btn h-10 w-10"
-              aria-label={bi("Close", "ปิด")}
+              aria-label={t("Close", "ปิด")}
             >
               <X className="h-5 w-5" />
             </button>
@@ -236,14 +248,14 @@ function ResultSheet({
           {image && (
             <>
               <p className="mb-3 rounded-2xl bg-sky-tip px-4 py-2 text-xs font-bold text-sky-tip-foreground">
-                {bi(
+                {t(
                   "Local mock result, not real recognition. YOLO is not connected yet.",
                   "ผลจำลองในเครื่อง ไม่ใช่การจดจำภาพจริง รอเชื่อมต่อ YOLO",
                 )}
               </p>
               <img
                 src={image}
-                alt={bi("Captured package", "ภาพที่ถ่าย")}
+                alt={t("Captured package", "ภาพที่ถ่าย")}
                 className="mb-3 h-32 w-full rounded-2xl object-cover"
               />
             </>
@@ -253,28 +265,24 @@ function ResultSheet({
               {product.emoji}
             </span>
             <div className="min-w-0">
-              <h2 className="truncate text-lg font-extrabold leading-tight">{product.name.en}</h2>
-              <p className="text-sm font-bold text-muted-foreground">{product.brand.en}</p>
-              <p className="text-xs text-muted-foreground">
-                {bi(product.name.th, product.brand.th)}
+              <h2 className="truncate text-lg font-extrabold leading-tight">
+                {t(product.name.en, product.name.th)}
+              </h2>
+              <p className="text-sm font-bold text-muted-foreground">
+                {t(product.brand.en, product.brand.th)}
               </p>
             </div>
           </div>
 
           <div className="mt-4 flex gap-2 overflow-x-auto pb-1">
             {product.parts.map(({ part, bin }) => {
-              const chip = binChip(bin);
+              const chip = binChip(bin, t);
               return (
                 <div
                   key={part.en}
                   className="min-w-[13rem] shrink-0 rounded-2xl bg-leaf-light px-4 py-3"
                 >
-                  <p className="text-sm font-extrabold">
-                    {part.en} <span className="th-sub text-xs">↳ {part.th}</span>
-                  </p>
-                  <p className="text-xs font-bold text-muted-foreground">
-                    ↳ {part.th ? part.en : ""}
-                  </p>
+                  <p className="text-sm font-extrabold">{t(part.en, part.th)}</p>
                   <span className={`chip mt-2 ${chip.className}`}>
                     {chip.emoji} {chip.label}
                   </span>
@@ -286,22 +294,23 @@ function ResultSheet({
           <div className="mt-3 flex items-start gap-2 rounded-2xl bg-sky-tip px-4 py-3 text-sky-tip-foreground">
             <Info className="mt-0.5 h-4 w-4 shrink-0" />
             <p className="text-sm font-semibold">
-              <span className="font-extrabold">{bi("Empty and Rinse", "เทออกและล้าง")}</span>
+              <span className="font-extrabold">{t("Empty and Rinse", "เทออกและล้าง")}</span>
               <br />
-              {bi(product.tip.en, product.tip.th)}
+              {t(product.tip.en, product.tip.th)}
             </p>
           </div>
 
           <div className="mt-3 flex items-center gap-4 text-xs font-bold text-muted-foreground">
             <span className="flex items-center gap-1">
-              <Leaf className="h-3.5 w-3.5 text-primary" /> ~{product.co2g}g CO2
+              <Leaf className="h-3.5 w-3.5 text-primary" /> ~{product.co2g}
+              {t("g", "ก.")} CO2
             </span>
             <Link to="/profile" className="underline">
-              {bi("Set area", "ตั้งค่าพื้นที่")}
+              {t("Set area", "ตั้งค่าพื้นที่")}
             </Link>
           </div>
           <p className="mt-1 text-center text-[0.65rem] text-muted-foreground">
-            {bi(
+            {t(
               "Local rules may differ, set up your local area for accurate guidance.",
               "กฎแต่ละพื้นที่อาจต่างกัน ตั้งค่าพื้นที่เพื่อคำแนะนำที่แม่นยำ",
             )}
@@ -309,13 +318,13 @@ function ResultSheet({
 
           <div className="mt-4 flex items-center justify-between rounded-2xl bg-navy px-4 py-3 text-primary-foreground">
             <p className="text-sm font-extrabold">
-              {bi("Did we get this product right?", "เราทายถูกไหม?")}
+              {t("Did we get this product right?", "เราทายถูกไหม?")}
             </p>
             <div className="flex gap-2">
               <button
                 type="button"
                 onClick={() => feedback(true)}
-                aria-label={bi("Yes", "ใช่")}
+                aria-label={t("Yes", "ใช่")}
                 className="icon-btn h-10 w-10"
               >
                 <ThumbsUp className="h-4 w-4" />
@@ -323,7 +332,7 @@ function ResultSheet({
               <button
                 type="button"
                 onClick={() => feedback(false)}
-                aria-label={bi("No", "ไม่ใช่")}
+                aria-label={t("No", "ไม่ใช่")}
                 className="icon-btn h-10 w-10"
               >
                 <ThumbsDown className="h-4 w-4" />
@@ -337,14 +346,14 @@ function ResultSheet({
               onClick={onRetake}
               className="tap-scale flex-1 rounded-full bg-leaf-light py-3 text-sm font-extrabold"
             >
-              {bi("Retake", "ถ่ายใหม่")}
+              {t("Retake", "ถ่ายใหม่")}
             </button>
             <button
               type="button"
               onClick={onClose}
               className="tap-scale flex-1 rounded-full bg-primary py-3 text-sm font-extrabold text-primary-foreground"
             >
-              {bi("Clear", "ล้างผล")}
+              {t("Clear", "ล้างผล")}
             </button>
           </div>
         </div>
@@ -360,7 +369,9 @@ function ScanSort() {
   const [scan, setScan] = useState<Scan>({ status: "idle" });
   const [pickerOpen, setPickerOpen] = useState(false);
   const { cameraAccess } = useSettings();
-  const { videoRef, state: camera, retry } = useCamera(cameraAccess);
+  const ready = useSession().status !== "loading";
+  const { videoRef, state: camera, retry } = useCamera(cameraAccess, ready);
+  const t = useT();
   const { bag } = useAppState();
 
   const live = camera === "live";
@@ -378,10 +389,10 @@ function ScanSort() {
   function finish(product: Product, frame: string | null) {
     scanItem(product.id, product.xp);
     setScan({ status: "done", product, image: frame });
-    toast.success(bi(`+${product.xp} XP added to your bag`, `รับ +${product.xp} XP เข้าถุงขยะแล้ว`));
+    toast.success(t(`+${product.xp} XP added to your bag`, `รับ +${product.xp} XP เข้าถุงขยะแล้ว`));
   }
 
-  function fail(reason: string, frame: string | null = null) {
+  function fail(reason: Text, frame: string | null = null) {
     setScan({ status: "notFound", image: frame, reason });
   }
 
@@ -395,7 +406,7 @@ function ScanSort() {
     ]);
     if (run !== runRef.current) return;
     if (barcode === "") {
-      fail(bi("No barcode found in this photo.", "ไม่พบบาร์โค้ดในภาพนี้"), frame);
+      fail({ en: "No barcode found in this photo.", th: "ไม่พบบาร์โค้ดในภาพนี้" }, frame);
       return;
     }
     // Mock: the catalog has no real barcodes yet, so pick a product from the code or the photo.
@@ -415,21 +426,21 @@ function ScanSort() {
     }
     const canvas = drawFrame(video, video.videoWidth, video.videoHeight);
     if (!canvas) {
-      toast.error(bi("Camera is not ready yet", "กล้องยังไม่พร้อม ลองอีกครั้ง"));
+      toast.error(t("Camera is not ready yet", "กล้องยังไม่พร้อม ลองอีกครั้ง"));
       return;
     }
     void process(canvas);
   }
 
   const cameraMessage: Record<Exclude<CameraState, "live">, string> = {
-    starting: bi("Starting camera…", "กำลังเปิดกล้อง…"),
-    off: bi("Camera turned off in Profile", "ปิดกล้องในโปรไฟล์"),
-    denied: bi("Camera permission denied", "ไม่ได้รับอนุญาตให้ใช้กล้อง"),
-    unsupported: bi(
+    starting: t("Starting camera…", "กำลังเปิดกล้อง…"),
+    off: t("Camera turned off in Profile", "ปิดกล้องในโปรไฟล์"),
+    denied: t("Camera permission denied", "ไม่ได้รับอนุญาตให้ใช้กล้อง"),
+    unsupported: t(
       "Camera needs HTTPS and a supported browser",
       "ต้องเปิดผ่าน HTTPS และเบราว์เซอร์ที่รองรับกล้อง",
     ),
-    error: bi("Camera unavailable", "เปิดกล้องไม่ได้"),
+    error: t("Camera unavailable", "เปิดกล้องไม่ได้"),
   };
 
   return (
@@ -450,9 +461,18 @@ function ScanSort() {
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-night px-6 text-center text-primary-foreground/70">
                 <Camera className="h-10 w-10" />
                 <p className="text-xs font-bold">{cameraMessage[camera]}</p>
+                {camera === "off" && (
+                  <button
+                    type="button"
+                    onClick={() => updateSettings({ cameraAccess: true })}
+                    className="text-xs font-bold underline"
+                  >
+                    {t("Turn camera on", "เปิดกล้อง")}
+                  </button>
+                )}
                 {(camera === "denied" || camera === "error") && (
                   <button type="button" onClick={retry} className="text-xs font-bold underline">
-                    {bi("Try camera again", "ลองเปิดกล้องอีกครั้ง")}
+                    {t("Try camera again", "ลองเปิดกล้องอีกครั้ง")}
                   </button>
                 )}
               </div>
@@ -461,7 +481,7 @@ function ScanSort() {
             {image && (
               <img
                 src={image}
-                alt={bi("Captured package", "ภาพที่ถ่าย")}
+                alt={t("Captured package", "ภาพที่ถ่าย")}
                 className="absolute inset-0 h-full w-full object-cover"
               />
             )}
@@ -472,9 +492,9 @@ function ScanSort() {
                 className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/60 px-6 text-center text-primary-foreground"
               >
                 <span className="h-10 w-10 animate-spin rounded-full border-4 border-primary-foreground border-t-transparent" />
-                <p className="text-sm font-extrabold">{bi("Processing…", "กำลังประมวลผล…")}</p>
+                <p className="text-sm font-extrabold">{t("Processing…", "กำลังประมวลผล…")}</p>
                 <p className="text-xs font-bold">
-                  {bi(
+                  {t(
                     "Local mock inference, pending YOLO integration",
                     "ประมวลผลจำลองในเครื่อง รอเชื่อมต่อ YOLO",
                   )}
@@ -488,14 +508,14 @@ function ScanSort() {
                 onClick={() => setMode("barcode")}
                 className={`rounded-full px-3 py-1 ${mode === "barcode" ? "bg-primary-foreground text-foreground" : ""}`}
               >
-                {bi("Barcode", "บาร์โค้ด")}
+                {t("Barcode", "บาร์โค้ด")}
               </button>
               <button
                 type="button"
                 onClick={() => setMode("manual")}
                 className={`rounded-full px-3 py-1 ${mode === "manual" ? "bg-primary-foreground text-foreground" : ""}`}
               >
-                {bi("No barcode", "ไม่มีบาร์โค้ด")}
+                {t("No barcode", "ไม่มีบาร์โค้ด")}
               </button>
             </div>
 
@@ -503,7 +523,7 @@ function ScanSort() {
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3">
                 <div className="h-40 w-56 rounded-3xl border-4 border-white/80" />
                 <p className="rounded-full bg-black/50 px-4 py-1.5 text-center text-xs font-bold text-primary-foreground">
-                  {bi("Point the camera towards the package's barcode", "ชี้กล้องไปที่บาร์โค้ดบนบรรจุภัณฑ์")}
+                  {t("Point the camera towards the package's barcode", "ชี้กล้องไปที่บาร์โค้ดบนบรรจุภัณฑ์")}
                 </p>
               </div>
             )}
@@ -515,7 +535,7 @@ function ScanSort() {
               type="button"
               onClick={capture}
               disabled={processing || (mode === "barcode" && !live)}
-              aria-label={bi("Scan package", "สแกนแพ็กเกจ")}
+              aria-label={t("Scan package", "สแกนแพ็กเกจ")}
               className="tap-scale flex h-16 w-16 items-center justify-center rounded-full border-4 border-card bg-primary text-primary-foreground shadow-lg disabled:opacity-60"
             >
               <Camera className="h-7 w-7" />
@@ -523,28 +543,28 @@ function ScanSort() {
           </div>
           <p className="text-center text-xs font-bold text-muted-foreground">
             {mode === "manual"
-              ? bi("Tap to pick what you're throwing away", "แตะเพื่อเลือกสิ่งที่คุณจะทิ้ง")
+              ? t("Tap to pick what you're throwing away", "แตะเพื่อเลือกสิ่งที่คุณจะทิ้ง")
               : live
-                ? bi("Tap to scan a barcode", "แตะเพื่อสแกนบาร์โค้ด")
-                : bi("Allow camera access to scan", "อนุญาตให้ใช้กล้องเพื่อสแกน")}
+                ? t("Tap to scan a barcode", "แตะเพื่อสแกนบาร์โค้ด")
+                : t("Allow camera access to scan", "อนุญาตให้ใช้กล้องเพื่อสแกน")}
           </p>
 
           <div className="space-y-3 py-6">
             {scan.status === "notFound" ? (
               <EmptyState
-                reason={scan.reason}
-                action={bi("Try again", "ลองอีกครั้ง")}
+                reason={t(scan.reason.en, scan.reason.th)}
+                action={t("Try again", "ลองอีกครั้ง")}
                 onAction={clear}
               />
             ) : recent.length === 0 ? (
               <EmptyState
-                reason={bi("No scan results or recent items yet.", "ยังไม่มีผลการสแกนหรือรายการล่าสุด")}
-                action={bi("Scan now", "เริ่มสแกน")}
+                reason={t("No scan results or recent items yet.", "ยังไม่มีผลการสแกนหรือรายการล่าสุด")}
+                action={t("Scan now", "เริ่มสแกน")}
                 onAction={capture}
               />
             ) : (
               <section>
-                <h2 className="mb-2 text-sm font-extrabold">{bi("Recent items", "รายการล่าสุด")}</h2>
+                <h2 className="mb-2 text-sm font-extrabold">{t("Recent items", "รายการล่าสุด")}</h2>
                 <ul className="space-y-2">
                   {recent.map((item) => {
                     const product = productById(item.productId);
@@ -556,10 +576,14 @@ function ScanSort() {
                         <span className="text-2xl">{product?.emoji ?? "❔"}</span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-extrabold">
-                            {product?.name.en ?? "ไม่พบข้อมูล"}
+                            {product
+                              ? t(product.name.en, product.name.th)
+                              : t("Unknown item", "ไม่พบข้อมูล")}
                           </span>
                           <span className="block truncate text-xs text-muted-foreground">
-                            {product?.name.th ?? "สินค้านี้ไม่อยู่ในรายการแล้ว"}
+                            {product
+                              ? t(product.brand.en, product.brand.th)
+                              : t("This item is no longer listed", "สินค้านี้ไม่อยู่ในรายการแล้ว")}
                           </span>
                         </span>
                       </li>
@@ -577,11 +601,11 @@ function ScanSort() {
         <div
           className="fixed inset-0 z-40 flex items-end"
           role="dialog"
-          aria-label={bi("Pick a package", "เลือกบรรจุภัณฑ์")}
+          aria-label={t("Pick a package", "เลือกบรรจุภัณฑ์")}
         >
           <button
             type="button"
-            aria-label="Close"
+            aria-label={t("Close", "ปิด")}
             onClick={() => setPickerOpen(false)}
             className="absolute inset-0 bg-black/50"
           />
@@ -589,13 +613,13 @@ function ScanSort() {
             <div className="mx-auto mb-3 h-1.5 w-16 rounded-full bg-foreground/20" />
             <div className="mb-2 flex items-center justify-between">
               <h2 className="heading-display text-xl">
-                {bi("What are you tossing?", "วันนี้ทิ้งอะไร?")}
+                {t("What are you tossing?", "วันนี้ทิ้งอะไร?")}
               </h2>
               <button
                 type="button"
                 onClick={() => setPickerOpen(false)}
                 className="icon-btn h-9 w-9"
-                aria-label={bi("Close", "ปิด")}
+                aria-label={t("Close", "ปิด")}
               >
                 <X className="h-4 w-4" />
               </button>
@@ -614,9 +638,11 @@ function ScanSort() {
                   >
                     <span className="text-2xl">{p.emoji}</span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-extrabold">{p.name.en}</span>
+                      <span className="block truncate text-sm font-extrabold">
+                        {t(p.name.en, p.name.th)}
+                      </span>
                       <span className="block truncate text-xs text-muted-foreground">
-                        {p.name.th}
+                        {t(p.brand.en, p.brand.th)}
                       </span>
                     </span>
                   </button>

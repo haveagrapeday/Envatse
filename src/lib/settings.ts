@@ -1,12 +1,11 @@
 import { useSyncExternalStore } from "react";
+import { adoptStorage, onAdoptGuestData, ownerKey, subscribeSession } from "./session";
 
 /** On-device preferences. Stands in for a backend; passwords are never stored here. */
 export type NotificationMode = "email" | "inApp" | "off";
 
 export type Settings = {
   phone: string;
-  email: string;
-  emailVerified: boolean;
   area: string;
   notifications: NotificationMode;
   showName: boolean;
@@ -21,8 +20,6 @@ const STORAGE_KEY = "birdy-recycle-settings-v1";
 
 export const DEFAULT_SETTINGS: Settings = {
   phone: "",
-  email: "",
-  emailVerified: false,
   area: "",
   notifications: "email",
   showName: true,
@@ -54,33 +51,48 @@ function parse(raw: string | null): Settings {
   }
 }
 
-let cache: { raw: string | null; settings: Settings } | null = null;
+/** Holds settings that could not be written to storage (private mode). */
+const memory = new Map<string, Settings>();
+let cache: { key: string; raw: string | null; settings: Settings } | null = null;
 const listeners = new Set<() => void>();
 
-/** Current settings, read straight from storage (safe to call inside effects). */
+function emit() {
+  listeners.forEach((listener) => listener());
+}
+
+subscribeSession(emit);
+onAdoptGuestData((userId) => adoptStorage(STORAGE_KEY, userId));
+
+/** Current user's settings, read straight from storage (safe to call inside effects). */
 export function getSettings(): Settings {
   if (typeof window === "undefined") return DEFAULT_SETTINGS;
+  const key = ownerKey(STORAGE_KEY);
+  if (key === null) return DEFAULT_SETTINGS;
+  const unsaved = memory.get(key);
+  if (unsaved) return unsaved;
   let raw: string | null;
   try {
-    raw = window.localStorage.getItem(STORAGE_KEY);
+    raw = window.localStorage.getItem(key);
   } catch {
-    return cache?.settings ?? DEFAULT_SETTINGS;
+    return DEFAULT_SETTINGS;
   }
-  if (!cache || cache.raw !== raw) cache = { raw, settings: parse(raw) };
+  if (!cache || cache.key !== key || cache.raw !== raw) {
+    cache = { key, raw, settings: parse(raw) };
+  }
   return cache.settings;
 }
 
 export function updateSettings(patch: Partial<Settings>): void {
+  const key = ownerKey(STORAGE_KEY);
+  if (key === null) return;
   const settings = { ...getSettings(), ...patch };
-  const raw = JSON.stringify(settings);
   try {
-    window.localStorage.setItem(STORAGE_KEY, raw);
-    cache = { raw, settings };
+    window.localStorage.setItem(key, JSON.stringify(settings));
+    memory.delete(key);
   } catch {
-    // Storage unavailable (private mode): keep the change in memory only.
-    cache = { raw: cache?.raw ?? null, settings };
+    memory.set(key, settings);
   }
-  listeners.forEach((listener) => listener());
+  emit();
 }
 
 function subscribe(listener: () => void): () => void {

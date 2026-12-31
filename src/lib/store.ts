@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { adoptStorage, onAdoptGuestData, ownerKey, subscribeSession } from "./session";
 
 export type BagItem = { id: string; productId: string; ts: number };
 
@@ -47,39 +48,43 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isBagItem(value: unknown): value is BagItem {
   if (!isRecord(value)) return false;
-  return typeof value["id"] === "string"
-    && typeof value["productId"] === "string"
-    && typeof value["ts"] === "number"
-    && Number.isFinite(value["ts"]);
+  return (
+    typeof value["id"] === "string" &&
+    typeof value["productId"] === "string" &&
+    typeof value["ts"] === "number" &&
+    Number.isFinite(value["ts"])
+  );
 }
 
 function isDropOffRecord(value: unknown): value is DropOffRecord {
   if (!isRecord(value)) return false;
-  return typeof value["ts"] === "number"
-    && Number.isFinite(value["ts"])
-    && typeof value["items"] === "number"
-    && Number.isFinite(value["items"])
-    && typeof value["xp"] === "number"
-    && Number.isFinite(value["xp"]);
+  return (
+    typeof value["ts"] === "number" &&
+    Number.isFinite(value["ts"]) &&
+    typeof value["items"] === "number" &&
+    Number.isFinite(value["items"]) &&
+    typeof value["xp"] === "number" &&
+    Number.isFinite(value["xp"])
+  );
 }
 
 function nonNegativeNumber(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : fallback;
 }
 
-function loadState(): AppState {
-  if (typeof window === "undefined") return initialState;
+function parseState(raw: string): AppState {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return initialState;
     const saved: unknown = JSON.parse(raw);
     if (!isRecord(saved)) return initialState;
     const totalPackages = nonNegativeNumber(saved["totalPackages"], 0);
     const bag = Array.isArray(saved["bag"]) ? saved["bag"].filter(isBagItem) : [];
-    const dropOffs = Array.isArray(saved["dropOffs"]) ? saved["dropOffs"].filter(isDropOffRecord) : [];
-    const recyclingLocation = typeof saved["recyclingLocation"] === "string"
-      ? saved["recyclingLocation"].trim() || null
-      : null;
+    const dropOffs = Array.isArray(saved["dropOffs"])
+      ? saved["dropOffs"].filter(isDropOffRecord)
+      : [];
+    const recyclingLocation =
+      typeof saved["recyclingLocation"] === "string"
+        ? saved["recyclingLocation"].trim() || null
+        : null;
     return {
       bag,
       totalPackages,
@@ -90,9 +95,10 @@ function loadState(): AppState {
       profileName: typeof saved["profileName"] === "string" ? saved["profileName"].trim() : "",
       invited: saved["invited"] === true,
       // Older saves did not track challenge claims; don't award old scans again.
-      scanChallengeAwarded: typeof saved["scanChallengeAwarded"] === "boolean"
-        ? saved["scanChallengeAwarded"]
-        : totalPackages >= PACKAGE_CHALLENGE_TARGET,
+      scanChallengeAwarded:
+        typeof saved["scanChallengeAwarded"] === "boolean"
+          ? saved["scanChallengeAwarded"]
+          : totalPackages >= PACKAGE_CHALLENGE_TARGET,
       dropOffs,
     };
   } catch {
@@ -100,51 +106,54 @@ function loadState(): AppState {
   }
 }
 
-let state: AppState = initialState;
-let snapshotCache: { raw: string; state: AppState } | null = null;
-
-function persist() {
-  if (typeof window !== "undefined") {
-    try {
-      const raw = JSON.stringify(state);
-      window.localStorage.setItem(STORAGE_KEY, raw);
-      snapshotCache = { raw, state };
-    } catch {
-      // storage unavailable (private mode) — keep in-memory only
-    }
-  }
-}
-
+// One entry per owner (guest or account), so no one reads another user's progress.
+/** Holds state that could not be written to storage (private mode). */
+const memory = new Map<string, AppState>();
+let cache: { key: string; raw: string | null; state: AppState } | null = null;
 const listeners = new Set<() => void>();
 
-function setState(next: AppState) {
-  state = next;
-  persist();
-  listeners.forEach((l) => l());
+function emit() {
+  listeners.forEach((listener) => listener());
 }
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
-  if (typeof window !== "undefined" && listeners.size === 1) {
-    state = loadState();
-  }
-  return () => listeners.delete(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
+subscribeSession(emit);
+onAdoptGuestData((userId) => adoptStorage(STORAGE_KEY, userId));
+
 function getSnapshot(): AppState {
-  let raw = "";
-  if (typeof window !== "undefined") {
-    try {
-      raw = window.localStorage.getItem(STORAGE_KEY) ?? "";
-    } catch {
-      raw = "";
-    }
+  if (typeof window === "undefined") return initialState;
+  const key = ownerKey(STORAGE_KEY);
+  if (key === null) return initialState;
+  const unsaved = memory.get(key);
+  if (unsaved) return unsaved;
+  let raw: string | null;
+  try {
+    raw = window.localStorage.getItem(key);
+  } catch {
+    return initialState;
   }
-  if (!snapshotCache || snapshotCache.raw !== raw) {
-    snapshotCache = { raw, state: state === initialState && raw === "" ? initialState : loadState() };
-    state = snapshotCache.state;
+  if (!cache || cache.key !== key || cache.raw !== raw) {
+    cache = { key, raw, state: raw === null ? initialState : parseState(raw) };
   }
-  return snapshotCache.state;
+  return cache.state;
+}
+
+function setState(next: AppState) {
+  const key = ownerKey(STORAGE_KEY);
+  if (key === null) return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(next));
+    memory.delete(key);
+  } catch {
+    memory.set(key, next);
+  }
+  emit();
 }
 
 function getServerSnapshot(): AppState {
@@ -191,45 +200,29 @@ export function scanItem(productId: string, xp: number): void {
   if (!Number.isFinite(xp) || xp < 0) return;
   const now = Date.now();
   const id = `${now}-${Math.random().toString(36).slice(2, 8)}`;
-  setState(transitionScan(state, productId, xp, now, id));
+  setState(transitionScan(getSnapshot(), productId, xp, now, id));
 }
 
 export function dropOff(): boolean {
+  const state = getSnapshot();
   if (state.bag.length === 0) return false;
   setState(transitionDropOff(state, Date.now()));
   return true;
 }
 
 export function setRecyclingLocation(location: string): void {
-  setState({ ...state, recyclingLocation: location.trim() || null });
+  setState({ ...getSnapshot(), recyclingLocation: location.trim() || null });
 }
 
 export function setProfileName(name: string): void {
-  setState({ ...state, profileName: name.trim() });
+  setState({ ...getSnapshot(), profileName: name.trim() });
 }
 
 export function inviteFriend(): boolean {
+  const state = getSnapshot();
   if (state.invited) return false;
   setState({ ...state, invited: true, pendingXp: state.pendingXp + INVITE_BONUS_XP });
   return true;
-}
-
-export function migrateSavedState(): void {
-  if (typeof window === "undefined") return;
-  try {
-    const currentRaw = window.localStorage.getItem(STORAGE_KEY);
-    if (!currentRaw) return;
-    const migrated = loadState();
-    const migratedRaw = JSON.stringify(migrated);
-    if (migratedRaw !== currentRaw) {
-      window.localStorage.setItem(STORAGE_KEY, migratedRaw);
-      state = migrated;
-      snapshotCache = { raw: migratedRaw, state: migrated };
-      listeners.forEach((listener) => listener());
-    }
-  } catch {
-    // Keep using the in-memory state when browser storage is unavailable.
-  }
 }
 
 export function resetProgress(): void {

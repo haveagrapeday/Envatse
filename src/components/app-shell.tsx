@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Bell, ClipboardList, House, Recycle, Trophy, UserRound, Zap } from "lucide-react";
+import { useT } from "@/lib/i18n";
 import { levelFor, useAppState } from "@/lib/store";
 
 const TABS = [
@@ -13,6 +14,7 @@ const TABS = [
 
 export function TopStatsBar() {
   const state = useAppState();
+  const t = useT();
   const { level, progress } = levelFor(state.totalPackages);
 
   return (
@@ -38,7 +40,7 @@ export function TopStatsBar() {
             <Zap className="h-4 w-4" strokeWidth={2.75} />
             {state.pendingXp}
           </span>
-          <Link to="/profile" aria-label="Notifications · การแจ้งเตือน" className="tap-scale">
+          <Link to="/profile" aria-label={t("Notifications", "การแจ้งเตือน")} className="tap-scale">
             <Bell className="h-5 w-5" />
           </Link>
         </div>
@@ -48,6 +50,7 @@ export function TopStatsBar() {
 }
 
 function BottomNav() {
+  const t = useT();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   return (
@@ -59,13 +62,12 @@ function BottomNav() {
             <Link
               key={to}
               to={to}
-              className={`flex flex-1 flex-col items-center gap-0.5 rounded-2xl px-1 py-1.5 text-center text-[0.6rem] font-bold leading-tight transition-colors ${
+              className={`flex flex-1 flex-col items-center gap-0.5 rounded-2xl px-1 py-1.5 text-center text-[0.7rem] font-bold leading-tight transition-colors ${
                 active ? "text-primary" : "text-muted-foreground"
               }`}
             >
               <Icon className="h-5 w-5" strokeWidth={active ? 2.75 : 2} />
-              <span>{th}</span>
-              <span className="opacity-80">{en}</span>
+              <span>{t(en, th)}</span>
             </Link>
           );
         })}
@@ -74,10 +76,16 @@ function BottomNav() {
   );
 }
 
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({
+  children,
+  hideStats = false,
+}: {
+  children: ReactNode;
+  hideStats?: boolean;
+}) {
   return (
     <div className="app-frame flex min-h-dvh flex-col">
-      <TopStatsBar />
+      {!hideStats && <TopStatsBar />}
       <main className="flex-1">{children}</main>
       <BottomNav />
     </div>
